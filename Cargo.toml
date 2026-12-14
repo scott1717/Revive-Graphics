@@ -1,0 +1,12 @@
+[workspace]
+members = ["demo"]
+resolver = "2"
+
+[package]
+name = "revive-graphics"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[profile.release]
+strip = "debuginfo"

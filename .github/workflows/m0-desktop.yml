@@ -1,0 +1,105 @@
+name: Revive Graphics M0
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: ${{ matrix.platform }} · ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            suffix: tar.gz
+            driver: ./scripts/linux.sh
+          - platform: macos
+            target: aarch64-apple-darwin
+            runner: macos-15
+            suffix: tar.gz
+            driver: ./scripts/macos.sh
+          - platform: windows
+            target: x86_64-pc-windows-msvc
+            runner: windows-2025
+            suffix: zip
+            driver: ./scripts/windows.ps1
+    env:
+      REVIVE_ARCHIVE: dist/${{ matrix.platform }}/revive-graphics-demo-${{ matrix.target }}-${{ github.sha }}-${{ github.run_attempt }}.${{ matrix.suffix }}
+      REVIVE_PDF: dist/${{ matrix.platform }}/Revive-Graphics-M0-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}.pdf
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install native build and test tools
+        shell: bash
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --component clippy,rustfmt
+          rustup override set 1.95.0
+          rustc -vV | grep 'host: ${{ matrix.target }}'
+          python -m pip install -r scripts/desktop-requirements.txt
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y libwayland-dev libxkbcommon-dev libx11-dev libx11-xcb-dev libxcb-shm0-dev libxkbcommon-x11-0 xvfb xauth xdotool
+          elif [ "$RUNNER_OS" = macOS ]; then
+            python -m pip install pyobjc-framework-Quartz
+          fi
+      - name: Format, lint, build and test
+        run: ${{ matrix.driver }} check
+      - name: Package, start the extracted app and verify its PDF
+        run: ${{ matrix.driver }} package
+      - name: Upload verified app
+        id: app
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.REVIVE_ARCHIVE }}
+          archive: false
+          if-no-files-found: error
+      - name: Upload verified PDF
+        id: sheet
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.REVIVE_PDF }}
+          archive: false
+          if-no-files-found: error
+      - name: Link downloads
+        shell: bash
+        env:
+          APP_URL: ${{ steps.app.outputs.artifact-url }}
+          PDF_URL: ${{ steps.sheet.outputs.artifact-url }}
+        run: |
+          {
+            echo "## ${{ matrix.target }}"
+            echo "[Download application]($APP_URL) · [Print Letter sheet]($PDF_URL)"
+            echo
+            echo "Source $GITHUB_SHA · $(rustc --version)"
+            echo
+            echo "Extract, read START.txt, click **voices** and press **Z**. Print at Actual Size (100%), portrait."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Exercise extracted application in a window
+        run: ${{ matrix.driver }} live
+      - name: Save window evidence
+        id: evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: dist/live-evidence/
+          if-no-files-found: error
+      - name: Report input method and results
+        shell: bash
+        env:
+          EVIDENCE_URL: ${{ steps.evidence.outputs.artifact-url }}
+        run: |
+          echo "[Window captures and trace]($EVIDENCE_URL)" >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' dist/live-evidence/report.txt >> "$GITHUB_STEP_SUMMARY"

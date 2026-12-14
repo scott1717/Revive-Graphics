@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Revive Graphics M0</title>
+  <link rel="icon" href="data:,">
+  <style>
+    html, body, canvas { width: 100%; height: 100%; margin: 0; }
+    canvas { display: block; touch-action: manipulation; }
+    canvas:focus-visible { outline: 2px solid #2865ad; outline-offset: -2px; }
+    [role=alert] { position: fixed; top: 1rem; left: 1rem; font: 16px system-ui; }
+  </style>
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <canvas tabindex="0" aria-label="Revive Graphics M0. Click voices to select it. Press Z to change zoom.">
+    This interactive score requires WebAssembly and a canvas.
+  </canvas>
+  <div role="alert" hidden></div>
+</body>
+</html>
